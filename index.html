@@ -27,6 +27,11 @@
   .composer{border:1px solid var(--line);border-radius:22px;background:#fff;box-shadow:0 6px 28px rgba(15,23,42,.06);padding:18px 18px 14px;transition:.18s}
   .composer:focus-within{border-color:#c7d7fe;box-shadow:0 10px 34px rgba(37,99,235,.12)}
 
+  .bookrow{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .bookrow select{flex:0 0 170px}
+  .bookrow input{flex:1 1 200px;min-width:160px;border:1px solid var(--line);background:var(--soft);color:var(--ink);
+    padding:9px 14px;border-radius:11px;font-size:14px;outline:none;font-family:inherit}
+  .bookrow input:focus{border-color:#c7d7fe;background:#fff}
   .kinds{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
   .kind{border:1px solid var(--line);background:#fff;color:#334155;border-radius:999px;padding:7px 14px;font-size:13px;cursor:pointer;transition:.15s}
   .kind:hover{border-color:#bfdbfe;background:var(--blue-soft);color:var(--blue)}
@@ -115,6 +120,16 @@
       <div class="kind" data-k="家长会">家长会</div>
     </div>
 
+    <div class="bookrow">
+      <select id="edition">
+        <option value="">教材版本（可不选）</option>
+        <option>人教版</option><option>部编版</option><option>苏教版</option>
+        <option>北师大版</option><option>沪教版</option><option>浙教版</option>
+        <option>外研版</option><option>译林版</option><option>其他</option>
+      </select>
+      <input id="chapter" placeholder="章节（可选）：如 第十七章 勾股定理" />
+    </div>
+
     <textarea id="topic" placeholder="例：九年级数学《一元二次方程的解法》，重点讲配方法和公式法，配两道例题"></textarea>
 
     <div class="drop" id="drop">
@@ -180,7 +195,7 @@
     <div class="feat"><b>每页带讲稿</b><p>备注里写好上课要说的话，切到演讲者视图照着讲就行。</p></div>
   </div>
 
-  <div class="foot">AI 生成 · 内容仅供参考，请自行校对</div>
+  <div class="foot">AI 生成 · 内容仅供参考，请自行校对 · 图片来自网络</div>
 </div>
 
 <script>
@@ -286,6 +301,8 @@ var API_URL = "https://1550356512-34eapz8z6l.ap-guangzhou.tencentscf.com";
           grade: $("grade").value,
           slides: parseInt($("slides").value, 10) || 12,
           kind: kind,
+          edition: $("edition").value,
+          chapter: ($("chapter").value || "").trim(),
           reference: ($("reference").value || "").trim()
         })
       });
@@ -325,8 +342,9 @@ var API_URL = "https://1550356512-34eapz8z6l.ap-guangzhou.tencentscf.com";
 <!-- ===== 版本号 + 更新提示 ===== -->
 <script>
 (function () {
-  var APP_VERSION = "1.2.0";
+  var APP_VERSION = "1.3.0";
   var CHANGELOG = [
+    { v: "1.3.0", d: "2026-12-14", items: ["封面配大图", "每张配图带「换一张」链接，附页有备选图", "新增数据图表页（柱状/饼图/折线）和流程图页", "支持选择教材版本和章节，按教材顺序生成"] },
     { v: "1.2.0", d: "2026-12-14", items: ["课件自动配图（知识点示意图）", "每页增加课堂视频搜索链接", "要点内容更充实（每页 3-5 条）"] },
     { v: "1.1.0", d: "2026-12-14", items: ["新增五种课件类型（新课/复习/班会/说课/家长会）", "新增拖入旧 PPT 让 AI 学结构", "换用更快的模型，生成时间约 14 秒"] },
     { v: "1.0.0", d: "2026-12-11", items: ["第一个版本：输入主题生成课件，每页带讲稿"] }
