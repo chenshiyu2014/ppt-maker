@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI 课件生成器</title>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+  :root{
+    --ink:#0f172a; --sub:#64748b; --line:#e6eaf2; --soft:#f7f8fb;
+    --blue:#2563eb; --blue-soft:#eff4ff; --ok:#059669; --warn:#b45309;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:#fff;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:860px;margin:0 auto;padding:48px 20px 90px}
+
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:32px}
+  .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:16px}
+  .brand b{font-size:15px}
+  .brand span{font-size:12px;color:var(--sub);margin-left:auto}
+
+  h1{font-size:38px;line-height:1.25;margin:0 0 10px;letter-spacing:-.5px}
+  h1 em{font-style:normal;background:linear-gradient(90deg,#2563eb,#7c3aed);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{font-size:15px;color:var(--sub);margin:0 0 26px;line-height:1.75}
+
+  .composer{border:1px solid var(--line);border-radius:22px;background:#fff;box-shadow:0 6px 28px rgba(15,23,42,.06);padding:18px 18px 14px;transition:.18s}
+  .composer:focus-within{border-color:#c7d7fe;box-shadow:0 10px 34px rgba(37,99,235,.12)}
+
+  .kinds{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .kind{border:1px solid var(--line);background:#fff;color:#334155;border-radius:999px;padding:7px 14px;font-size:13px;cursor:pointer;transition:.15s}
+  .kind:hover{border-color:#bfdbfe;background:var(--blue-soft);color:var(--blue)}
+  .kind.on{background:var(--ink);border-color:var(--ink);color:#fff}
+
+  textarea{width:100%;min-height:96px;border:0;outline:0;resize:none;font-size:17px;line-height:1.7;color:var(--ink);font-family:inherit;background:transparent}
+  textarea::placeholder{color:#a6b0c3}
+
+  .drop{
+    margin-top:10px;border:1.5px dashed var(--line);border-radius:14px;padding:14px 16px;
+    display:flex;align-items:center;gap:12px;cursor:pointer;transition:.15s;background:var(--soft);
+  }
+  .drop:hover,.drop.hot{border-color:#93b4fd;background:var(--blue-soft)}
+  .drop .ic{font-size:20px}
+  .drop b{font-size:13.5px;display:block}
+  .drop small{color:var(--sub);font-size:12px}
+  .drop.done{border-style:solid;border-color:#bbf7d0;background:#f0fdf4}
+  .drop.done b{color:#047857}
+
+  .refbox{display:none;margin-top:10px}
+  .refbox.on{display:block}
+  .refbox label{font-size:12.5px;color:var(--sub);display:block;margin-bottom:6px}
+  .refbox textarea{min-height:78px;font-size:13px;line-height:1.7;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--soft)}
+
+  .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--soft)}
+  select{appearance:none;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:9px 34px 9px 14px;border-radius:11px;font-size:14px;cursor:pointer;outline:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path d='M2 4l4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.6' stroke-linecap='round'/></svg>");
+    background-repeat:no-repeat;background-position:right 12px center}
+  .go{margin-left:auto;display:inline-flex;align-items:center;gap:8px;border:0;border-radius:12px;padding:12px 24px;cursor:pointer;background:var(--ink);color:#fff;font-size:15px;font-weight:700;transition:.16s}
+  .go:hover{background:#1e293b;transform:translateY(-1px)}
+  .go:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .go svg{width:15px;height:15px}
+
+  .msg{margin:14px 2px 0;font-size:14px;line-height:1.7;min-height:20px;color:var(--sub)}
+  .msg.err{color:#dc2626}.msg.ok{color:var(--ok)}.msg.run{color:var(--blue)}
+
+  .prog{height:3px;border-radius:3px;background:var(--soft);margin-top:12px;overflow:hidden;display:none}
+  .prog.on{display:block}
+  .prog i{display:block;height:100%;width:38%;border-radius:3px;background:linear-gradient(90deg,#3b82f6,#8b5cf6);animation:slide 1.2s ease-in-out infinite}
+  @keyframes slide{0%{margin-left:-38%}100%{margin-left:100%}}
+
+  .result{display:none;margin-top:16px;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+  .result.on{display:block}
+  .result .top{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--soft)}
+  .ic{width:36px;height:36px;border-radius:10px;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:17px}
+  .result .top b{font-size:14.5px}
+  .result .top small{display:block;color:var(--sub);font-size:12px;margin-top:2px}
+  .result a{display:flex;align-items:center;justify-content:center;gap:8px;padding:14px;text-decoration:none;color:#fff;background:var(--blue);font-weight:700;font-size:15px}
+  .result a:hover{background:#1d4ed8}
+
+  .chips{display:flex;gap:9px;flex-wrap:wrap;margin-top:22px}
+  .chip{border:1px solid var(--line);background:#fff;color:#334155;border-radius:999px;padding:8px 15px;font-size:13px;cursor:pointer}
+  .chip:hover{border-color:#bfdbfe;background:var(--blue-soft);color:var(--blue)}
+
+  .feats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:38px}
+  .feat{border:1px solid var(--line);border-radius:16px;padding:16px}
+  .feat b{display:block;font-size:14px;margin-bottom:6px}
+  .feat p{margin:0;font-size:12.5px;color:var(--sub);line-height:1.7}
+  .foot{text-align:center;color:#94a3b8;font-size:12px;margin-top:40px}
+  @media (max-width:640px){
+    .wrap{padding:28px 16px 60px}
+    h1{font-size:25px}
+    .feats{grid-template-columns:1fr}
+    .go{margin-left:0;width:100%;justify-content:center}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="brand">
+    <div class="logo">课</div>
+    <b>AI 课件生成器</b>
+    <span>给老师用的</span>
+  </div>
+
+  <h1>把课题丢给我，<em>一分钟出课件</em></h1>
+  <p class="lead">选类型、写课题，或者直接拖一份旧课件进来，让 AI 照它的结构做一份新的。</p>
+
+  <div class="composer">
+    <div class="kinds" id="kinds">
+      <div class="kind on" data-k="新课">新课讲授</div>
+      <div class="kind" data-k="复习">复习课</div>
+      <div class="kind" data-k="班会">主题班会</div>
+      <div class="kind" data-k="说课">说课</div>
+      <div class="kind" data-k="家长会">家长会</div>
+    </div>
+
+    <textarea id="topic" placeholder="例：九年级数学《一元二次方程的解法》，重点讲配方法和公式法，配两道例题"></textarea>
+
+    <div class="drop" id="drop">
+      <div class="ic">📎</div>
+      <div>
+        <b id="dropTitle">拖一份旧 PPT 进来（可选）</b>
+        <small id="dropSub">AI 会学习它的结构和风格，做成类似的新课件</small>
+      </div>
+      <input type="file" id="file" accept=".pptx" hidden />
+    </div>
+
+    <div class="refbox" id="refbox">
+      <label>AI 学到的结构（可自己改）</label>
+      <textarea id="reference" placeholder="这里是解析出来的章节结构"></textarea>
+    </div>
+
+    <div class="bar">
+      <select id="subject">
+        <option>语文</option><option selected>数学</option><option>英语</option>
+        <option>物理</option><option>化学</option><option>生物</option>
+        <option>历史</option><option>地理</option><option>政治</option><option>信息</option>
+      </select>
+      <select id="grade">
+        <option>三年级</option><option>四年级</option><option>五年级</option><option>六年级</option>
+        <option>七年级</option><option selected>八年级</option><option>九年级</option>
+        <option>高一</option><option>高二</option><option>高三</option>
+      </select>
+      <select id="slides">
+        <option>8 页</option><option>10 页</option><option selected>12 页</option><option>14 页</option><option>16 页</option>
+      </select>
+      <button class="go" id="btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        生成课件
+      </button>
+    </div>
+
+    <div class="prog" id="prog"><i></i></div>
+    <div class="msg" id="msg"></div>
+
+    <div class="result" id="result">
+      <div class="top">
+        <div class="ic">📄</div>
+        <div>
+          <b id="rTitle">课件已生成</b>
+          <small id="rMeta">PPTX · 可在 WPS 里直接编辑</small>
+        </div>
+      </div>
+      <a id="dlLink" href="#">⬇ 下载课件</a>
+    </div>
+  </div>
+
+  <div class="chips">
+    <div class="chip">勾股定理的应用</div>
+    <div class="chip">牛顿第二定律</div>
+    <div class="chip">从百草园到三味书屋</div>
+    <div class="chip">化学方程式配平</div>
+    <div class="chip">鸦片战争</div>
+  </div>
+
+  <div class="feats">
+    <div class="feat"><b>五种课堂类型</b><p>新课、复习、班会、说课、家长会，结构各不相同，不是一套模板套到底。</p></div>
+    <div class="feat"><b>能学你的旧课件</b><p>拖一份以前的 PPT 进来，AI 按它的章节和措辞风格做新的。</p></div>
+    <div class="feat"><b>每页带讲稿</b><p>备注里写好上课要说的话，切到演讲者视图照着讲就行。</p></div>
+  </div>
+
+  <div class="foot">AI 生成 · 内容仅供参考，请自行校对</div>
+</div>
+
+<script>
+var API_URL = "https://1550356512-34eapz8z6l.ap-guangzhou.tencentscf.com";
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var btn = $("btn"), msg = $("msg"), prog = $("prog"), result = $("result");
+  var kind = "新课";
+
+  function setMsg(t, c) { msg.className = "msg " + (c || ""); msg.textContent = t; }
+
+  // 类型选择
+  document.querySelectorAll(".kind").forEach(function (k) {
+    k.addEventListener("click", function () {
+      document.querySelectorAll(".kind").forEach(function (x) { x.classList.remove("on"); });
+      k.classList.add("on");
+      kind = k.getAttribute("data-k");
+    });
+  });
+
+  // 示例
+  document.querySelectorAll(".chip").forEach(function (c) {
+    c.addEventListener("click", function () { $("topic").value = c.textContent; $("topic").focus(); });
+  });
+
+  // 解析 pptx：抽出每页文字
+  function parsePptx(arrayBuffer) {
+    return JSZip.loadAsync(arrayBuffer).then(function (zip) {
+      var names = Object.keys(zip.files).filter(function (n) {
+        return /^ppt\/slides\/slide\d+\.xml$/.test(n);
+      }).sort(function (a, b) {
+        var na = parseInt(a.match(/(\d+)/)[1], 10), nb = parseInt(b.match(/(\d+)/)[1], 10);
+        return na - nb;
+      });
+      return Promise.all(names.map(function (n) {
+        return zip.file(n).async("string").then(function (xml) {
+          var texts = [];
+          var re = /<a:t>([\s\S]*?)<\/a:t>/g, m;
+          while ((m = re.exec(xml))) {
+            var t = m[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
+            if (t) texts.push(t);
+          }
+          return texts;
+        });
+      })).then(function (pages) {
+        return pages.map(function (arr, i) {
+          if (!arr.length) return "";
+          var head = arr[0], body = arr.slice(1, 6).join("；");
+          return "第" + (i + 1) + "页：" + head + (body ? " —— " + body : "");
+        }).filter(Boolean);
+      });
+    });
+  }
+
+  var drop = $("drop"), fileInput = $("file");
+  drop.addEventListener("click", function () { fileInput.click(); });
+  drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("hot"); });
+  drop.addEventListener("dragleave", function () { drop.classList.remove("hot"); });
+  drop.addEventListener("drop", function (e) {
+    e.preventDefault(); drop.classList.remove("hot");
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener("change", function () {
+    if (fileInput.files && fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  function handleFile(f) {
+    if (!/\.pptx$/i.test(f.name)) { setMsg("目前只能解析 .pptx 文件（.ppt 请先另存为 pptx）", "err"); return; }
+    if (typeof JSZip === "undefined") { setMsg("解析库没加载成功，检查网络后刷新页面", "err"); return; }
+    setMsg("正在读这份课件…", "run");
+    var reader = new FileReader();
+    reader.onload = function () {
+      parsePptx(reader.result).then(function (lines) {
+        if (!lines.length) { setMsg("没读到文字内容，可能是图片型 PPT", "err"); return; }
+        $("reference").value = lines.join("\n").slice(0, 3500);
+        drop.classList.add("done");
+        $("dropTitle").textContent = "已学习：" + f.name;
+        $("dropSub").textContent = "识别到 " + lines.length + " 页结构，可在下面修改";
+        $("refbox").classList.add("on");
+        setMsg("已学会这份课件的结构 ✅ 填写课题后点生成", "ok");
+      }).catch(function () { setMsg("解析失败，换一份试试", "err"); });
+    };
+    reader.readAsArrayBuffer(f);
+  }
+
+  btn.addEventListener("click", async function () {
+    var topic = ($("topic").value || "").trim();
+    if (!topic) { setMsg("先写一下课题，比如「勾股定理的应用」", "err"); $("topic").focus(); return; }
+
+    btn.disabled = true;
+    result.classList.remove("on");
+    prog.classList.add("on");
+    setMsg("AI 正在备课，大约 10 秒…", "run");
+
+    try {
+      var r = await fetch(API_URL || "/api/ppt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic: topic,
+          subject: $("subject").value,
+          grade: $("grade").value,
+          slides: parseInt($("slides").value, 10) || 12,
+          kind: kind,
+          reference: ($("reference").value || "").trim()
+        })
+      });
+      var j = await r.json();
+      if (!j || !j.ok) {
+        setMsg((j && j.error) || "生成失败，请再试一次", "err");
+        btn.disabled = false; prog.classList.remove("on");
+        return;
+      }
+      setMsg("", "");
+      $("rTitle").textContent = "《" + (j.title || topic) + "》" + kind + "课件";
+      $("rMeta").textContent = $("grade").value + $("subject").value + " · 共 " + (j.pages || 12) + " 页" + ($("reference").value.trim() ? " · 已参考你的结构" : " · 已生成讲稿");
+      if (j.data) {
+        var bin = atob(j.data), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        var blob = new Blob([arr], { type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" });
+        var a = $("dlLink");
+        a.href = URL.createObjectURL(blob);
+        a.download = j.name || (topic + ".pptx");
+      } else if (j.url) {
+        $("dlLink").href = j.url;
+      }
+      result.classList.add("on");
+    } catch (e) {
+      setMsg("网络错误：" + e.message, "err");
+    }
+    btn.disabled = false;
+    prog.classList.remove("on");
+  });
+
+  $("topic").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) btn.click();
+  });
+})();
+</script>
+</body>
+</html>
