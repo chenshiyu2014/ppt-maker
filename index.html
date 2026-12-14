@@ -321,5 +321,75 @@ var API_URL = "https://1550356512-34eapz8z6l.ap-guangzhou.tencentscf.com";
   });
 })();
 </script>
+
+<!-- ===== 版本号 + 更新提示 ===== -->
+<script>
+(function () {
+  var APP_VERSION = "1.1.0";
+  var CHANGELOG = [
+    { v: "1.1.0", d: "2026-12-14", items: ["新增五种课件类型（新课/复习/班会/说课/家长会）", "新增拖入旧 PPT 让 AI 学结构", "换用更快的模型，生成时间约 14 秒"] },
+    { v: "1.0.0", d: "2026-12-11", items: ["第一个版本：输入主题生成课件，每页带讲稿"] }
+  ];
+
+  function latestNotes() {
+    var c = CHANGELOG[0];
+    return c.items.join("；");
+  }
+
+  function addBanner() {
+    var seen = null;
+    try { seen = localStorage.getItem("ppt_seen_version"); } catch (e) {}
+    if (seen && seen !== APP_VERSION) {
+      var bar = document.createElement("div");
+      bar.id = "verBanner";
+      bar.style.cssText = "max-width:860px;margin:14px auto 0;padding:12px 16px;border-radius:12px;background:#eef4ff;border:1px solid #c7d7fe;color:#1e3a8a;font-size:14px;line-height:1.6;display:flex;align-items:center;gap:10px";
+      bar.innerHTML = '<span style="flex:1">🆕 新版 v' + APP_VERSION + ' 来了：' + latestNotes() + '</span>' +
+        '<button id="verClose" style="border:0;background:#1e3a8a;color:#fff;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer">知道了</button>';
+      var wrap = document.querySelector(".wrap");
+      if (wrap) wrap.insertBefore(bar, wrap.firstChild);
+      var btn = document.getElementById("verClose");
+      if (btn) btn.onclick = function () {
+        bar.parentNode.removeChild(bar);
+        try { localStorage.setItem("ppt_seen_version", APP_VERSION); } catch (e) {}
+      };
+    }
+    try { if (!seen) localStorage.setItem("ppt_seen_version", APP_VERSION); } catch (e) {}
+  }
+
+  function addFooter() {
+    var foot = document.querySelector(".foot");
+    if (!foot) return;
+    var line = document.createElement("div");
+    line.style.cssText = "margin-bottom:6px";
+    line.innerHTML = 'v' + APP_VERSION + ' · <a href="#" id="logLink" style="color:#64748b">更新记录</a>';
+    foot.insertBefore(line, foot.firstChild);
+    var link = document.getElementById("logLink");
+    if (link) link.onclick = function (e) {
+      e.preventDefault();
+      var html = '<div style="text-align:left">';
+      CHANGELOG.forEach(function (c) {
+        html += '<div style="margin-bottom:14px"><b>v' + c.v + '</b> <span style="color:#94a3b8;font-size:12px">' + c.d + '</span><ul style="margin:6px 0 0 18px;padding:0;color:#475569;font-size:13px;line-height:1.8">';
+        c.items.forEach(function (it) { html += "<li>" + it + "</li>"; });
+        html += "</ul></div>";
+      });
+      html += "</div>";
+      var mask = document.createElement("div");
+      mask.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px";
+      var card = document.createElement("div");
+      card.style.cssText = "background:#fff;border-radius:16px;padding:20px;max-width:420px;width:100%;max-height:70vh;overflow:auto;font-size:14px";
+      card.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="font-size:16px">更新记录</b><button id="logClose" style="border:0;background:#f1f5f9;border-radius:8px;padding:5px 10px;cursor:pointer">关闭</button></div>' + html;
+      mask.appendChild(card);
+      document.body.appendChild(mask);
+      document.getElementById("logClose").onclick = function () { document.body.removeChild(mask); };
+      mask.onclick = function (ev) { if (ev.target === mask) document.body.removeChild(mask); };
+    };
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { addBanner(); addFooter(); });
+  } else { addBanner(); addFooter(); }
+})();
+</script>
+
 </body>
 </html>
