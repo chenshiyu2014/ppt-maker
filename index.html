@@ -113,6 +113,21 @@
     .feats{grid-template-columns:1fr}
     .go{margin-left:0;width:100%;justify-content:center}
   }
+
+  .lessonBtn{padding:10px 14px;min-height:44px;background:#eff5ff;border:1px solid #dbeafe;color:#1d4ed8;border-radius:12px;font-size:14px;font-weight:600;cursor:pointer}
+  .lessonBtn:disabled{opacity:.45;cursor:default}
+  #outline{margin-top:12px}
+  #review{padding:16px;border-top:1px solid var(--line)}
+  #review small,#editStatus{display:block;color:var(--sub);margin:6px 0 12px;line-height:1.6}
+  #review nav{display:flex;justify-content:space-between;align-items:center;font-size:14px}
+  #slideFields{margin:12px 0;padding:12px;border-radius:14px;background:#f1f5fc;max-height:50vh;overflow:auto}
+  #slideFields textarea{display:block;width:100%;min-height:44px;padding:9px;border:1px solid transparent;border-radius:9px;background:white;resize:none;line-height:1.55;font-size:16px;color:#243552}
+  #slideFields textarea+textarea{margin-top:7px}
+  #slideFields textarea:first-child{font-weight:700;color:#1d4ed8}
+  #slideFields textarea:focus{border-color:#2563eb}
+  #editedFile[hidden]{display:none}
+  #editedFile{border-radius:10px}
+  #exportEdit{width:100%}
 </style>
 </head>
 <body>
@@ -124,7 +139,7 @@
     <span>给老师用的</span>
   </div>
 
-  <h1>把课题丢给我，<em>一分钟出课件</em></h1>
+  <h1>输入课题，<em>生成可编辑课件</em></h1>
   <p class="lead">选类型、写课题，或者直接拖一份旧课件进来，让 AI 照它的结构做一份新的。</p>
 
   <div class="composer">
@@ -166,8 +181,9 @@
       <input type="file" id="file" accept=".pptx" hidden />
     </div>
 
+    <button type="button" class="lessonBtn" id="outline">编辑本课大纲 · 可选</button>
     <div class="refbox" id="refbox">
-      <label>AI 学到的结构（可自己改）</label>
+      <label>确认大纲后点击生成课件 · 切换课型后可清空并重新载入</label>
       <textarea id="reference" placeholder="这里是解析出来的章节结构"></textarea>
     </div>
 
@@ -202,7 +218,16 @@
           <small id="rMeta">PPTX · 可在 WPS 里直接编辑</small>
         </div>
       </div>
-      <a id="dlLink" href="#">⬇ 下载课件</a>
+      <section id="review" hidden>
+        <strong>逐页校对</strong>
+        <small>点击文字直接修改。这里只显示文字，图片、排版和讲稿保留原样。请在 WPS 中检查长文字是否溢出。</small>
+        <nav><button class="lessonBtn" id="prevSlide">上一页</button><span id="pageNum" aria-live="polite"></span><button class="lessonBtn" id="nextSlide">下一页</button></nav>
+        <div id="slideFields"></div>
+        <button id="exportEdit" class="lessonBtn" disabled>生成修改版</button>
+        <span id="editStatus" role="status"></span>
+        <a id="editedFile" hidden>下载修改版 PPTX</a>
+      </section>
+      <a id="dlLink" href="#">⬇ 下载原版课件</a>
       <button id="regen" style="width:100%;border:0;border-top:1px solid var(--line);background:#f8fafc;color:#334155;padding:13px;font-size:14px;cursor:pointer">↻ 内容不满意？换一版</button>
     </div>
   </div>
@@ -322,14 +347,99 @@ var API_URL = "https://1550356512-34eapz8z6l.ap-guangzhou.tencentscf.com";
     reader.readAsArrayBuffer(f);
   }
 
+  // Keep the outline optional so imported structures still work.
+  const outlines = {
+    新课:"情境导入|学习目标|概念探究|示范例题|随堂练习|课堂小结",
+    复习:"知识地图|重点回顾|易错辨析|典型例题|自测与讲评|查漏补缺",
+    班会:"暖场提问|主题故事|案例分析|小组讨论|行动约定|班会寄语",
+    说课:"教材分析|学情分析|教学目标|重难点|教学过程|评价与反思",
+    家长会:"班级近况|成长亮点|共性问题|家庭建议|家校合作|交流答疑"
+  };
+  $("outline").onclick = function () {
+    const ref = $("reference");
+    $("refbox").classList.add("on");
+    if (!ref.value.trim()) ref.value = outlines[kind].split("|").join("\n");
+    ref.focus();
+  };
+
+  let deck, pages = [], current = 0, dirty = false, originalUrl, editUrl;
+  const drawing = "http://schemas.openxmlformats.org/drawingml/2006/main";
+  function showPage(i) {
+    current = i;
+    $("pageNum").textContent = "第 " + (i+1) + " / " + pages.length + " 页";
+    $("prevSlide").disabled = i === 0;
+    $("nextSlide").disabled = i === pages.length-1;
+    const fields = $("slideFields");
+    fields.replaceChildren();
+    pages[i].nodes.forEach(function (node, n) {
+      const input = document.createElement("textarea");
+      input.rows = 1;
+      input.value = node.textContent;
+      input.setAttribute("aria-label","第 "+(i+1)+" 页文字 "+(n+1));
+      function fit() {
+        input.style.height = "auto";
+        input.style.height = input.scrollHeight + 4 + "px";
+      }
+      input.oninput = function () {
+        node.textContent = input.value;
+        $("editStatus").textContent = "";
+        pages[i].changed = dirty = true;
+        $("exportEdit").disabled = false;
+        $("editedFile").hidden = true;
+        fit();
+      };
+      fields.append(input);
+      fit();
+    });
+    if (!fields.childElementCount) fields.textContent = "本页没有可编辑文字";
+  }
+  $("prevSlide").onclick = () => showPage(current-1);
+  $("nextSlide").onclick = () => showPage(current+1);
+  async function preview(blob) {
+    const zip = await JSZip.loadAsync(blob);
+    const names = Object.keys(zip.files).filter(x => /^ppt\/slides\/slide\d+\.xml$/.test(x))
+      .sort((a,b) => Number(a.match(/\d+/)[0])-Number(b.match(/\d+/)[0]));
+    if (!names.length) throw Error("empty");
+    const list = await Promise.all(names.map(async name => {
+      const doc = new DOMParser().parseFromString(await zip.file(name).async("string"),"application/xml");
+      if (doc.querySelector("parsererror")) throw Error("xml");
+      const nodes = Array.from(doc.getElementsByTagNameNS(drawing,"t")).filter(t => t.textContent.trim());
+      return {name,doc,nodes};
+    }));
+    deck = zip;
+    pages = list;
+    $("review").hidden = false;
+    showPage(0);
+  }
+  $("exportEdit").onclick = async function () {
+    const panel = $("review");
+    panel.inert = btn.disabled = $("regen").disabled = true;
+    $("editStatus").textContent = "正在打包…";
+    try {
+      pages.filter(p => p.changed).forEach(p => deck.file(p.name,new XMLSerializer().serializeToString(p.doc)));
+      const file = await deck.generateAsync({type:"blob",compression:"DEFLATE",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
+      if (editUrl) URL.revokeObjectURL(editUrl);
+      const link = $("editedFile");
+      link.href = editUrl = URL.createObjectURL(file);
+      link.download = $("dlLink").download.replace(/\.pptx$/i,"")+"-修改版.pptx";
+      link.hidden = false;
+      $("editStatus").textContent = "修改版已就绪，请点击下载保存。";
+      $("exportEdit").disabled = true;
+    } catch {
+      $("editStatus").textContent = "打包失败，请重试。原版仍可下载。";
+    } finally {
+      panel.inert = btn.disabled = $("regen").disabled = false;
+    }
+  };
   btn.addEventListener("click", async function () {
     var topic = ($("topic").value || "").trim();
     if (!topic) { setMsg("先写一下课题，比如「勾股定理的应用」", "err"); $("topic").focus(); return; }
 
+    if (dirty && !confirm("新课件会替换当前修改，请先下载修改版。继续生成？")) return;
     btn.disabled = true;
-    result.classList.remove("on");
+    if (!dirty) result.classList.remove("on"); else $("review").inert = true;
     prog.classList.add("on");
-    setMsg("AI 正在备课，大约 10 秒…", "run");
+    setMsg("AI 正在根据课题整理内容，请稍候…", "run");
 
     try {
       var r = await fetch(API_URL || "/api/ppt", {
@@ -351,27 +461,41 @@ var API_URL = "https://1550356512-34eapz8z6l.ap-guangzhou.tencentscf.com";
       var j = await r.json();
       if (!j || !j.ok) {
         setMsg((j && j.error) || "生成失败，请再试一次", "err");
-        btn.disabled = false; prog.classList.remove("on");
+        $("review").inert = false; btn.disabled = false; prog.classList.remove("on");
         return;
       }
       setMsg("", "");
       $("rTitle").textContent = "《" + (j.title || topic) + "》" + kind + "课件";
       $("rMeta").textContent = $("grade").value + $("subject").value + " · 共 " + (j.pages || 12) + " 页" + ($("reference").value.trim() ? " · 已参考你的结构" : " · 已生成讲稿");
+      if (!j.data && !j.url) throw Error("未收到课件");
       if (j.data) {
         var bin = atob(j.data), arr = new Uint8Array(bin.length);
         for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-        var blob = new Blob([arr], { type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" });
+        var prepared = new Blob([arr], { type: "application/vnd.openxmlformats-officedocument.presentationml.presentation" });
+      }
+      if (originalUrl) URL.revokeObjectURL(originalUrl);
+      if (editUrl) URL.revokeObjectURL(editUrl);
+      dirty = false;
+      $("review").hidden = $("editedFile").hidden = $("exportEdit").disabled = true;
+      $("editStatus").textContent = "";
+      if (j.data) {
+        var blob = prepared;
         var a = $("dlLink");
-        a.href = URL.createObjectURL(blob);
+        a.href = originalUrl = URL.createObjectURL(blob);
         a.download = j.name || (topic + ".pptx");
       } else if (j.url) {
+        $("dlLink").removeAttribute("download");
         $("dlLink").href = j.url;
       }
       result.classList.add("on");
+      if (j.data) {
+        try { await preview(blob); }
+        catch { setMsg("文字预览暂不可用，请下载原版查看。","err"); }
+      } else setMsg("本次仅返回下载链接，请下载后在 WPS 中编辑。");
     } catch (e) {
       setMsg("网络错误：" + e.message, "err");
     }
-    btn.disabled = false;
+    $("review").inert = false; btn.disabled = false;
     prog.classList.remove("on");
   });
 
@@ -404,8 +528,9 @@ var API_URL = "https://1550356512-34eapz8z6l.ap-guangzhou.tencentscf.com";
 <!-- ===== 版本号 + 更新提示 ===== -->
 <script>
 (function () {
-  var APP_VERSION = "1.5.0";
+  var APP_VERSION = "1.6.0";
   var CHANGELOG = [
+    { v: "1.6.0", d: "2026-12-29", items: ["可编辑课堂大纲", "逐页校对文字并下载修改版"] },
     { v: "1.5.0", d: "2026-12-15", items: ["新增 4 套课件模板：经典蓝 / 深色 / 暖橙 / 清新绿", "可填授课教师，自动写到封面", "新增「换一版」按钮，不满意直接重新生成", "手机端体验优化（字号、按钮、布局）"] },
     { v: "1.4.0", d: "2026-12-15", items: ["课件里去掉 AI 字样，改为「授课教师：」", "新增结束页（谢谢观看）", "网页加上图标和「复制链接」分享按钮"] },
     { v: "1.3.0", d: "2026-12-14", items: ["封面配大图", "每张配图带「换一张」链接，附页有备选图", "新增数据图表页（柱状/饼图/折线）和流程图页", "支持选择教材版本和章节，按教材顺序生成"] },
@@ -474,5 +599,6 @@ var API_URL = "https://1550356512-34eapz8z6l.ap-guangzhou.tencentscf.com";
 })();
 </script>
 
+<script src="backbtn.js"></script>
 </body>
 </html>
